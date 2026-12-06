@@ -28,15 +28,15 @@ data/
   milknew.csv                         <- Dataset B
   mendeley/                           <- Dataset A
     tank_temperature_probes/          (CSV files)
-    laboratory_sample_analysis.xlsx
-    weather_station.xlsx
+    laboratory_sample_analysis.csv
+    weather_station.csv
     6_DoF_IMU/                        (optional)
 ```
 
 | Dataset | Source | License |
 |---|---|---|
 | A. Bulk Milk Tank Performance (Cantarero Navarro et al., 2024) | https://data.mendeley.com/datasets/2sw758pw38/2 (DOI 10.17632/2sw758pw38.2) | CC BY 4.0 |
-| B. Milk Quality Prediction | https://www.kaggle.com/datasets/cpluzshrijayan/milkquality | CC BY 4.0 |
+| B. Milk Quality Prediction (Shrijayan, 2022) | https://www.kaggle.com/datasets/cpluzshrijayan/milkquality | Not stated in the dataset documentation; check the Kaggle page before reuse |
 
 If a dataset is not found, the script generates synthetic data with a similar structure so that it can still run. **The data source used by each model (real or synthetic) is printed on screen and shown in the figure titles.** Results obtained with synthetic data are for demonstration only.
 

@@ -42,7 +42,6 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
-import seaborn as sns
 import warnings
 import os
 
@@ -71,19 +70,22 @@ DATA_DIR = os.path.join(BASE_DIR, "data")
 # Se completa al cargar cada dataset y se informa en pantalla y gráficos.
 DATA_SOURCE = {"A": None, "B": None}
 
-# ── Umbrales de categoría por recuento bacteriano (UFC/ml) ───────────────
-# Única fuente de umbrales para todo el script (antes había dos versiones
-# distintas). VERIFICAR contra la norma citada en el paper antes de publicar.
-CAA_THRESHOLDS = [            # (límite superior exclusivo, categoría)
+# ── Categorías de calidad por recuento bacteriano (UFC/ml) ────────────────
+# Escala de pago de leche cruda de la empresa láctea del caso de estudio
+# (nombre reservado por confidencialidad). Son categorías comerciales, no
+# normativas. Referencias nacionales: CAA art. 556 tris, máximo 200.000
+# UFC/cm3 (Res. Conj. 252/2014); "Leche de Referencia" ≤ 100.000 UFC/cm3
+# (Res. SAGyP 229/2016, mod. Res. 94/2017). Única fuente de umbrales del script.
+QUALITY_THRESHOLDS = [            # (límite superior exclusivo, categoría)
     (100_000,   "A"),
     (300_000,   "B"),
     (800_000,   "C"),
     (2_000_000, "D"),
 ]
 
-def caa_category(cfu):
-    """Devuelve la categoría A–E según CAA_THRESHOLDS."""
-    for limit, cat in CAA_THRESHOLDS:
+def quality_category(cfu):
+    """Devuelve la categoría A–E según QUALITY_THRESHOLDS."""
+    for limit, cat in QUALITY_THRESHOLDS:
         if cfu < limit:
             return cat
     return "E"
@@ -132,7 +134,7 @@ print()
 #                               fechas dd/mm/aaaa, columna "Bacteriology"
 #   weather_station.csv       → una fila por día, coma decimal ("30,0")
 #   6_DoF_IMU/                → no se usa en este estudio
-MENDELEY_BASE_PATH  = r"D:\10- Mis Publicaciones\2026 - metodologias\Modelo de recoleccion de leche AAS Xplore\Dataset on Bulk Milk Tank Performance\Dataset on Bulk Milk Tank Performance"
+MENDELEY_BASE_PATH  = os.path.join(DATA_DIR, "mendeley")
 MENDELEY_SENSOR_DIR = os.path.join(MENDELEY_BASE_PATH, "tank_temperature_probes")
 MENDELEY_LAB_PATH   = os.path.join(MENDELEY_BASE_PATH, "laboratory_sample_analysis.csv")
 MENDELEY_METEO_PATH = os.path.join(MENDELEY_BASE_PATH, "weather_station.csv")
@@ -285,7 +287,7 @@ def diagnose_mendeley(df):
         "n": len(df),
         "cfu_min": cfu.min(), "cfu_max": cfu.max(),
         "n_at_floor": int((cfu == floor).sum()),
-        "categories": sorted({caa_category(c) for c in cfu}),
+        "categories": sorted({quality_category(c) for c in cfu}),
         "temp_median": df["internal_temp"].median(),
         "corr_temp": df["internal_temp"].corr(df["log_bacteria"]),
         "corr_integral": df["thermal_integral"].corr(df["log_bacteria"]),
@@ -357,8 +359,8 @@ print()
 
 # %% [SECCIÓN 1B] DATASET B — MILK QUALITY CLASSIFICATION (KAGGLE)
 # =============================================================================
-# Referencia: Choudhary, R. (2023). Milk Quality Prediction.
-#   Kaggle. CC BY 4.0.
+# Referencia: Shrijayan. (2022). Milk Quality Prediction [Data set].
+#   Kaggle. Licencia no indicada en la documentación del dataset.
 #   URL: https://www.kaggle.com/datasets/cpluzshrijayan/milkquality
 #
 # DESCARGA MANUAL (recomendada):
@@ -379,7 +381,7 @@ print()
 # ---------------------------------------------------------------------------
 
 # Por defecto: data/milknew.csv junto a este script. Ajustar si hace falta.
-KAGGLE_PATH = r"D:\10- Mis Publicaciones\2026 - metodologias\Modelo de recoleccion de leche AAS Xplore\Dataset on Bulk Milk Tank Performance\Kaggle\milknew.csv"
+KAGGLE_PATH = os.path.join(DATA_DIR, "milknew.csv")
 
 def generate_synthetic_kaggle(n=1059, seed=42):
     """
@@ -576,7 +578,7 @@ print(f"  UFC/ml estimadas:     {cfu_pred_esc1:,.0f}")
 
 # Predicción a 1h, 2h, 3h, 4h (horizonte del modelo en el paper)
 print("\n  --- Proyección de degradación (horizonte 4 horas) ---")
-print(f"  {'Hora':>8} | {'log(UFC/ml)':>12} | {'UFC/ml':>12} | Categoría CAA")
+print(f"  {'Hora':>8} | {'log(UFC/ml)':>12} | {'UFC/ml':>12} | Categoría")
 print(f"  {'-'*60}")
 for h in range(1, 5):
     t_total = 3 + h  # horas totales = 3 actuales + h adicionales
@@ -584,8 +586,8 @@ for h in range(1, 5):
                              thermal_integral(temp_c=9.8, hours=t_total))
     lp      = model_A.predict(obs_h)[0]
     cfu     = np.expm1(lp)
-    # Categoría según los umbrales únicos CAA_THRESHOLDS
-    cat = caa_category(cfu)
+    # Categoría según los umbrales únicos QUALITY_THRESHOLDS
+    cat = quality_category(cfu)
     print(f"  t + {h}h      | {lp:>12.3f} | {cfu:>12,.0f} | {cat}")
 if not TIME_VARS_A:
     print("  (sin variables de tiempo, la proyección no varía con las horas)")
@@ -781,7 +783,7 @@ for h in horas:
     logcfus.append(model_A.predict(ob)[0])
 
 cfus = np.expm1(logcfus)
-LIM = dict((cat, lim) for lim, cat in CAA_THRESHOLDS)   # límites superiores
+LIM = dict((cat, lim) for lim, cat in QUALITY_THRESHOLDS)   # límites superiores
 bar_colors = ["#27AE60" if c < LIM["A"] else
               "#F39C12" if c < LIM["B"] else
               "#E74C3C" for c in cfus]
@@ -795,7 +797,7 @@ ax2.set_title("(b) Illustrative projection, Scenario 1\n"
               f"(T = 9.8°C, ambient 32°C; {SRC_EN[DATA_SOURCE['A']]})", fontsize=9)
 # Valores muy por debajo del límite de la categoría A: se indica en texto
 # para no aplastar la escala.
-ax2.text(0.02, 0.95, f"All values in category {caa_category(cfus.max())} "
+ax2.text(0.02, 0.95, f"All values in category {quality_category(cfus.max())} "
          f"(< {LIM['A']:,.0f} CFU/ml)", transform=ax2.transAxes,
          fontsize=7, va="top")
 
@@ -970,7 +972,7 @@ def predict_milk_quality_from_aas(cistern_id: str,
 
     Retorna:
       dict con: quality_class, probabilities, bacterial_estimate,
-                caa_category, alert, recommendation, warnings
+                quality_category, alert, recommendation, warnings
     """
     warn = []
 
@@ -1003,8 +1005,8 @@ def predict_milk_quality_from_aas(cistern_id: str,
     if DATA_SOURCE["A"] == "sintético":
         warn.append("estimación bacteriana con Modelo A entrenado sobre datos sintéticos")
 
-    # Categoría según los umbrales únicos CAA_THRESHOLDS
-    caa = caa_category(cfu)
+    # Categoría según los umbrales únicos QUALITY_THRESHOLDS
+    cat = quality_category(cfu)
 
     # Alerta y recomendación.
     # La alerta combina la probabilidad de clase 'low' del Modelo B con
@@ -1047,7 +1049,7 @@ def predict_milk_quality_from_aas(cistern_id: str,
         "p_medium":          round(float(probs[idx_c.get("medium",1)]), 3),
         "p_high":            round(float(probs[idx_c.get("high",  2)]), 3),
         "bacterial_cfu_est": cfu,
-        "caa_category":      caa,
+        "quality_category":      cat,
         "alert":             alert,
         "recommendation":    rec,
         "alert_source":      "; ".join(src) if src else "—",
@@ -1074,14 +1076,14 @@ aas_readings = [
     ("Cisterna05", 6.28, 12.1, 34.0, 4.5,  900, 0.0),   # Escenario 2 — riesgo D
 ]
 
-print(f"\n  {'Cisterna':<12} {'pH':>5} {'T°C':>5} {'CAA':>5} {'Calidad':>8}"
+print(f"\n  {'Cisterna':<12} {'pH':>5} {'T°C':>5} {'Cat.':>5} {'Calidad':>8}"
       f"  {'P(low)':>7} {'UFC/ml':>9}  {'Alerta'}")
 print(f"  {'-'*75}")
 
 for args in aas_readings:
     r = predict_milk_quality_from_aas(*args)
     print(f"  {r['cistern_id']:<12} {r['ph']:>5.2f} {r['temp_cistern']:>5.1f}"
-          f" {r['caa_category']:>5} {r['quality_class']:>8}"
+          f" {r['quality_category']:>5} {r['quality_class']:>8}"
           f"  {r['p_low']:>7.3f} {r['bacterial_cfu_est']:>9,}"
           f"  [{r['alert']}]")
 
